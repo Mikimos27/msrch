@@ -17,31 +17,31 @@ leavehistory='true'
 
 HISTORY='./video_history.m3u'
 
-usage() { echo "Usage: [-sfdtxl] [-r dir] [-p video] [-u url]" 1>&2; exit 1; } 
+usage() { echo "Usage: [-sfdtxlh] [-r dir] [-p video] [-u url] [-q queue_size]\n" 1>&2; exit 1; } 
 
 if [[ "$0" == "$EXECDIR/msrch.sh" ]] ; then
     novideo='true'
-    HISTORY='./music_history.m3u'
+    HISTORY='./music_history.txt'
 fi
 
-while getopts "stfdr:n:p:xu:c:l" flag; do
+while getopts "stfdr:p:xu:q:lh" flag; do
     case "${flag}" in
         s) shuffle='true' ;;
         t) last='true' ; leavehistory='false' ;;
         f) walker+=',file' ;;
         d) walker+=',dir' ;;
         r) cmd+=("--walker-root=$OPTARG") ;;
-        n) count=$(("$OPTARG")) ;;
         p) skipsearch='true' ; FILE="$OPTARG" ;;
         x) novideo='true' ;;
         u) skipsearch='true' ; URL="$OPTARG" ;;
         l) loop='true' ;;
-        c) mkdir -p "$TEMPDIR"
+        h) leavehistory='false' ;;
+        q) mkdir -p "$TEMPDIR"
             if [[ -z "$TEMPFILE" ]] ; then
                 count=$(( "$OPTARG" ))
                 if [[ $count -gt 1 ]] ; then
                     TEMPFILE=$(mktemp --suffix='.m3u' "$TEMPDIR/plist.XXXXXXXXX")
-                    trap "rm -f $TEMPFILE ; exit 0" EXIT INT
+                    trap "rm -f $TEMPFILE ; exit 0" EXIT INT QUIT
                 fi
             fi
             ;;
@@ -67,6 +67,8 @@ if [[ "$skipsearch" == "false" ]] ; then
                 if [[ -n "$FILE" ]] ; then 
                     FILE=$(realpath "$FILE")
                     echo "$FILE" >> "$TEMPFILE"
+                else
+                    break
                 fi
             done
             FILE="$TEMPFILE"
@@ -109,4 +111,4 @@ if [[ -n $FILE ]]; then
 fi
 fi
 
-if [[ -n "$TEMPFILE" ]] ; then rm "$TEMPFILE" ; fi
+rm -f "$TEMPFILE"
