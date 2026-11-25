@@ -39,7 +39,7 @@ while getopts "stfdr:p:xu:q:lh" flag; do
         q) mkdir -p "$TEMPDIR"
             if [[ -z "$TEMPFILE" ]] ; then
                 count=$(( "$OPTARG" ))
-                if [[ $count -gt 1 ]] ; then
+                if [[ $count -ne 1 ]] ; then
                     TEMPFILE=$(mktemp --suffix='.m3u' "$TEMPDIR/plist.XXXXXXXXX")
                     trap "rm -f $TEMPFILE ; exit 0" EXIT INT QUIT
                 fi
@@ -61,16 +61,28 @@ if [[ "$skipsearch" == "false" ]] ; then
     else
         if [[ "$walker" == "--walker=" ]] ; then walker+='file,dir' ; fi
         cmd+=("$walker")
-        if [[ $count -gt 1 ]] ; then
-            for _ in $(seq 1 $count) ; do
-                FILE="$("${cmd[@]}")"
-                if [[ -n "$FILE" ]] ; then 
-                    FILE=$(realpath "$FILE")
-                    echo "$FILE" >> "$TEMPFILE"
-                else
-                    break
-                fi
-            done
+        if [[ $count -ne 1 ]] ; then
+            if [[ $count -gt 1 ]] ; then
+                for _ in $(seq 1 $count) ; do
+                    FILE="$("${cmd[@]}")"
+                    if [[ -n "$FILE" ]] ; then 
+                        FILE=$(realpath "$FILE")
+                        echo "$FILE" >> "$TEMPFILE"
+                    else
+                        break
+                    fi
+                done
+            else
+                while : ; do
+                    FILE="$("${cmd[@]}")"
+                    if [[ -n "$FILE" ]] ; then 
+                        FILE=$(realpath "$FILE")
+                        echo "$FILE" >> "$TEMPFILE"
+                    else
+                        break
+                    fi
+                done
+            fi
             FILE="$TEMPFILE"
         else
             FILE="$("${cmd[@]}")"
