@@ -114,7 +114,7 @@ if [[ -n $FILE ]]; then
         cmd+=("$FILE")
     fi;
     if "${cmd[@]}" ; then if [[ "$leavehistory" == "true" ]] ; then 
-        if [[ $count -lt 2 ]] ; then
+        if [[ $count -eq 1 ]] ; then
             echo "$FILE" >> "$HISTORY" 
         else
             cat "$TEMPFILE" >> "$HISTORY"
