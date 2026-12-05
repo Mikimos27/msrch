@@ -1,30 +1,43 @@
 #!/usr/bin/env bash
 EXECDIR="$HOME/scripts"
+VHISTORY='./video_history.m3u'
+MHISTORY='./music_history.txt'
+AUDIOPLAYER=('mpv' '--no-video' '--display-tags=Title,Artist,Duration,Volume')
+VIDEOPLAYER=('vlc' '--play-and-exit')
+VSHUFFLE='--random'
+MSHUFFLE='--shuffle'
+VLOOP='--loop'
+MLOOP='--loop-playlist'
+TEMPDIR='./.tmp'
 
 cmd=("fzf" "--algo=v2")
 walker="--walker="
 shuffle='false'
 last='false'
-count=1
+queue='false'
 skipsearch='false'
 novideo='false'
 
-TEMPDIR='./.tmp'
 TEMPFILE=''
 
 loop='false'
 leavehistory='true'
 
-HISTORY='./video_history.m3u'
 
-usage() { echo "Usage: [-sfdtxlh] [-r dir] [-p video] [-u url] [-q queue_size]\n" 1>&2; exit 1; } 
+usage() { echo "Usage: $0 [-sfdtxlhq] [-r dir] [-p path_to_play] [-u url]" 1>&2; exit 1; } 
 
 if [[ "$0" == "$EXECDIR/msrch.sh" ]] ; then
     novideo='true'
-    HISTORY='./music_history.txt'
+    HISTORY="$MHISTORY"
+    SHUFFLE="$MSHUFFLE"
+    LOOP="$MLOOP"
+else
+    HISTORY="$VHISTORY"
+    SHUFFLE="$VSHUFFLE"
+    LOOP="$VLOOP"
 fi
 
-while getopts "stfdr:p:xu:q:lh" flag; do
+while getopts "stfdr:p:xu:qlh" flag; do
     case "${flag}" in
         s) shuffle='true' ;;
         t) last='true' ; leavehistory='false' ;;
@@ -38,11 +51,9 @@ while getopts "stfdr:p:xu:q:lh" flag; do
         h) leavehistory='false' ;;
         q) mkdir -p "$TEMPDIR"
             if [[ -z "$TEMPFILE" ]] ; then
-                count=$(( "$OPTARG" ))
-                if [[ $count -ne 1 ]] ; then
-                    TEMPFILE=$(mktemp --suffix='.m3u' "$TEMPDIR/plist.XXXXXXXXX")
-                    trap "rm -f $TEMPFILE ; exit 0" EXIT INT QUIT
-                fi
+                queue='true'
+                TEMPFILE=$(mktemp --suffix='.m3u' "$TEMPDIR/plist.XXXXXXXXX")
+                trap "rm -f $TEMPFILE ; exit 0" EXIT INT QUIT
             fi
             ;;
         :)  
@@ -50,8 +61,8 @@ while getopts "stfdr:p:xu:q:lh" flag; do
             exit 2 ;;
         \?) 
             printf 'Err: invalid $OPTARG -%s\n' "$OPTARG" >&2
+            usage 
             exit 2 ;;
-        *) usage ;;
     esac
 done
 
@@ -61,28 +72,16 @@ if [[ "$skipsearch" == "false" ]] ; then
     else
         if [[ "$walker" == "--walker=" ]] ; then walker+='file,dir' ; fi
         cmd+=("$walker")
-        if [[ $count -ne 1 ]] ; then
-            if [[ $count -gt 1 ]] ; then
-                for _ in $(seq 1 $count) ; do
-                    FILE="$("${cmd[@]}")"
-                    if [[ -n "$FILE" ]] ; then 
-                        FILE=$(realpath "$FILE")
-                        echo "$FILE" >> "$TEMPFILE"
-                    else
-                        break
-                    fi
-                done
-            else
-                while : ; do
-                    FILE="$("${cmd[@]}")"
-                    if [[ -n "$FILE" ]] ; then 
-                        FILE=$(realpath "$FILE")
-                        echo "$FILE" >> "$TEMPFILE"
-                    else
-                        break
-                    fi
-                done
-            fi
+        if [[ "$queue" == 'true' ]] ; then
+            while : ; do
+                FILE="$("${cmd[@]}")"
+                if [[ -n "$FILE" ]] ; then 
+                    FILE=$(realpath "$FILE")
+                    echo "$FILE" >> "$TEMPFILE"
+                else
+                    break
+                fi
+            done
             FILE="$TEMPFILE"
         else
             FILE="$("${cmd[@]}")"
@@ -90,21 +89,21 @@ if [[ "$skipsearch" == "false" ]] ; then
     fi
 fi
 
-if ${novideo} ; then PLAYER='mpv' ; cmd=("$PLAYER" "--no-video" "--display-tags=Title,Artist,Duration,Volume") 
+if ${novideo} ; then cmd=("${AUDIOPLAYER[@]}") 
 else
-    PLAYER='vlc'
-    cmd=("$PLAYER" "--play-and-exit")
+    cmd=("${VIDEOPLAYER[@]}")
 fi
 if [[ -n ${URL} ]] ; then  
-    download=('yt-dlp' '-o' '-' '--downloader' 'ffmpeg' '-f' '"bv+ba/b"') 
+    download=('yt-dlp' '-o' '-' '--downloader' 'ffmpeg' '-f' 'bv*+ba/b') 
+    cmd+=('-')
     if ${novideo} ; then download+=('-x') ; fi
-    download+=($URL)
+    download+=('--' $URL)
     "${download[@]}" | "${cmd[@]}"
     exit 0
 fi
 
-if ${shuffle} ; then cmd+=("--shuffle") ; fi
-if ${loop} ; then cmd+=("--loop-playlist") ; fi
+if ${shuffle} ; then cmd+=("$SHUFFLE") ; fi
+if ${loop} ; then cmd+=("$LOOP") ; fi
 
 if [[ -n $FILE ]]; then
     if [[ $FILE == *.txt ]]; then
@@ -112,15 +111,23 @@ if [[ -n $FILE ]]; then
     else
         echo "playing: $FILE"
         cmd+=("$FILE")
-    fi;
-    if "${cmd[@]}" ; then if [[ "$leavehistory" == "true" ]] ; then 
-        if [[ $count -eq 1 ]] ; then
-            echo "$FILE" >> "$HISTORY" 
-        else
-            cat "$TEMPFILE" >> "$HISTORY"
+    fi
+    if ${novideo} ; then
+        "${cmd[@]}" 
+        result=$?
+    else
+        "${cmd[@]}" 2> /dev/null
+        result=$?
+    fi
+    if [[ $result -eq 0 ]] ; then 
+        if [[ "$leavehistory" == "true" ]] ; then 
+            if [[ "$queue" == 'false' ]] ; then
+                echo "$FILE" >> "$HISTORY" 
+            else
+                cat "$TEMPFILE" >> "$HISTORY"
+            fi
         fi
     fi
-fi
 fi
 
 rm -f "$TEMPFILE"
